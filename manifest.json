@@ -1,0 +1,19 @@
+{
+  "name": "小羊的工作台",
+  "short_name": "小羊",
+  "description": "小羊的工作台：今日计划、项目排期、学习打卡、记账与周复盘，手机电脑同步。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ebe3d9",
+  "theme_color": "#f5f0e8",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

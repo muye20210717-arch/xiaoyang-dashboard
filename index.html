@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<!--
+  ╔══════════════════════════════════════════════════════════════╗
+  ║  小羊的工作台                                                 ║
+  ║  由 不一书个人工作台生成器 (bys-personal-dashboard) 生成       ║
+  ╠══════════════════════════════════════════════════════════════╣
+  ║  改这个文件时请遵守：                                          ║
+  ║  1. 每个功能必须被分区标记包裹，且 START 和 END 的功能名        ║
+  ║     必须一字不差（HTML 和 JS 两处都要）                        ║
+  ║  2. 数据读写只走 Store.*，不要直接碰 localStorage             ║
+  ║  3. 输入框 font-size 不能小于 16px                            ║
+  ║  4. 敏感数据（API key）走 Store.setSecret，不进备份            ║
+  ╚══════════════════════════════════════════════════════════════╝
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>小羊的工作台</title>
+
+<!-- PWA：这四行决定了"添加到主屏幕"之后是不是全屏、图标好不好看 -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="小羊">
+<meta name="theme-color" content="#f5f0e8">
+
+<style>
+/* ==== 主题变量（第 4 步选定的风格包原样填这里，以后换肤只改这一段） ==== */
+:root{
+  --bg:#ebe3d9;
+  --sidebar:#f5f0e8;
+  --sidebar-text:#6b5f52;
+  --sidebar-active:#2d2620;
+  --card:#ffffff;
+  --text:#3d352c;
+  --text-dim:#9c8f80;
+  --accent:#2d2620;
+  --radius:14px;
+  --shadow:0 2px 10px rgba(120,100,80,.07);
+  --font:-apple-system, "PingFang SC", system-ui, sans-serif;
+  --line:#e4dacc;          /* 1px 细边框色。现代审美用细线，不用投影 */
+
+  /* 字号阶梯 —— 故意拉开跨度。所有字号都差不多，是业余感最大的来源 */
+  --fs-hero:40px;   /* 英雄元素：每页最大的那一个数字或标题，其余全部退后 */
+  --fs-title:22px;
+  --fs-body:16px;   /* 输入框不得低于 16px，否则 iOS 会自动放大整页 */
+  --fs-meta:13px;
+
+  --pad:18px;       /* 卡片内边距。留白是最便宜的高级感，宽屏下会变大 */
+  --gap:12px;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.4,0,.2,1);
+  --dur:.18s;
+}
+
+/* ==== 基础 ==== */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:var(--font); background:var(--bg); color:var(--text);
+  font-size:var(--fs-body); line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden; /* 整页不滚，只让内容区滚 —— 避免 iOS 橡皮筋把侧边栏拽走 */
+}
+.app{display:flex;height:100%}
+
+/* ==== 侧边栏：常驻窄条 ==== */
+.side{
+  width:76px;flex-shrink:0;background:var(--sidebar);
+  display:flex;flex-direction:column;
+  padding:calc(12px + env(safe-area-inset-top,0)) 6px calc(12px + env(safe-area-inset-bottom,0));
+  overflow-y:auto;-webkit-overflow-scrolling:touch;
+}
+.side::-webkit-scrollbar{display:none}
+.brand{text-align:center;margin-bottom:14px;flex-shrink:0}
+.brand .logo{font-size:26px;line-height:1}
+.brand .name{font-size:11px;color:var(--sidebar-text);opacity:.85;margin-top:4px;line-height:1.3;word-break:break-all}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{
+  border:none;background:transparent;font-family:inherit;
+  padding:10px 2px;border-radius:12px;
+  color:var(--sidebar-text);font-size:11px;line-height:1.3;
+}
+.nav button .ico{display:block;font-size:21px;margin-bottom:3px}
+.nav button.on{background:var(--sidebar-active)}
+
+/* ==== 内容区 ==== */
+.main{
+  flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(14px + env(safe-area-inset-top,0)) 12px calc(28px + env(safe-area-inset-bottom,0));
+  scroll-behavior:smooth;
+}
+.page{display:none;flex-direction:column;gap:var(--gap)}
+.page.on{display:flex}
+.page-title{font-size:var(--fs-title);font-weight:500;line-height:1.25;letter-spacing:-.01em;margin-bottom:2px}
+.page-sub{font-size:var(--fs-meta);color:var(--text-dim);margin-top:-6px;margin-bottom:2px}
+
+/* ==== 卡片 ==== */
+.card{
+  background:var(--card);border-radius:var(--radius);
+  border:1px solid var(--line);   /* 细线代替投影 */
+  box-shadow:var(--shadow);padding:var(--pad);
+}
+.card h2{font-size:17px;font-weight:500;margin-bottom:12px;display:flex;align-items:center;gap:7px}
+.hint{font-size:var(--fs-meta);color:var(--text-dim);margin-top:8px;line-height:1.6}
+.empty{font-size:var(--fs-meta);color:var(--text-dim);text-align:center;padding:22px 0}
+
+/* 英雄元素：每页最大的那一个。数字一律等宽，对齐后立刻专业 */
+.hero{font-size:var(--fs-hero);font-weight:500;line-height:1.1;letter-spacing:-.01em}
+.num,.hero{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.unit{font-size:var(--fs-meta);color:var(--text-dim);font-weight:400;margin-left:5px}
+
+/* ==== 表单：字号必须 >=16px，否则 iOS 会自动放大整页 ==== */
+input,textarea,select{
+  transition:border-color var(--dur) var(--ease);
+  width:100%;font-size:var(--fs-body);font-family:inherit;color:var(--text);line-height:1.5;
+  padding:11px 13px;border:1px solid rgba(128,128,128,.28);
+  border-radius:calc(var(--radius) - 6px);background:transparent;
+}
+textarea{min-height:88px;resize:vertical;line-height:1.6}
+input::placeholder,textarea::placeholder{color:var(--text-dim)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+.btn{
+  padding:11px 18px;font-size:15px;font-family:inherit;white-space:nowrap;
+  border:none;border-radius:calc(var(--radius) - 6px);
+  background:var(--accent);color:#fff;
+}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid rgba(128,128,128,.3)}
+.btn.danger{background:#d9534f}
+.btn:active{opacity:.75}
+.row{display:flex;gap:8px;align-items:center}
+.row .btn{flex-shrink:0}
+
+/* ==== 列表 ==== */
+.item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px dashed rgba(128,128,128,.22)}
+.item:last-child{border-bottom:none}
+.item .grow{flex:1;min-width:0;line-height:1.6}
+.item .del{color:var(--text-dim);font-size:16px;background:none;border:none;padding:0 4px;flex-shrink:0}
+.box{
+  width:21px;height:21px;flex-shrink:0;margin-top:1px;
+  border:2px solid var(--accent);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;color:#fff;background:transparent;
+}
+.item.done .box{background:var(--accent)}
+.item.done .grow{text-decoration:line-through;color:var(--text-dim)}
+
+/* ==== 提示条 ==== */
+.banner{
+  background:var(--accent);color:#fff;padding:11px 14px;
+  border-radius:var(--radius);font-size:13px;line-height:1.5;
+  display:flex;align-items:center;gap:10px;
+}
+.banner button{
+  margin-left:auto;flex-shrink:0;background:rgba(255,255,255,.22);color:#fff;
+  border:none;padding:6px 12px;border-radius:8px;font-size:13px;font-family:inherit;
+}
+.toast{
+  position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0));
+  transform:translateX(-50%) translateY(8px);z-index:99;
+  background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:20px;
+  font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease);
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* 右上角「记一笔」浮动按钮：常驻，点一下跳到记账页 */
+.fab-rec{
+  position:fixed; top:calc(12px + env(safe-area-inset-top,0)); right:calc(12px + env(safe-area-inset-right,0));
+  z-index:50; padding:9px 16px; border:none; border-radius:22px;
+  background:var(--accent); color:#fff; font-size:15px; font-family:inherit; font-weight:500;
+  box-shadow:0 4px 14px rgba(120,100,80,.28);
+}
+.fab-rec:active{opacity:.75;transform:scale(.97)}
+@media (min-width:1100px){
+  .fab-rec{ right:calc(44px + env(safe-area-inset-right,0)); top:calc(36px + env(safe-area-inset-top,0)); }
+}
+
+/* ════════ 动画 ════════
+   只做「让状态变化可理解」的动画，不做炫技的。
+   这是一天开十次的工具，任何多余动效第十次看就烦了。 */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.page.on > *{animation:rise .26s var(--ease) both}
+/* 错开进场，形成自上而下的节奏，只错开前几个免得末尾等太久 */
+.page.on > *:nth-child(1){animation-delay:0s}
+.page.on > *:nth-child(2){animation-delay:.03s}
+.page.on > *:nth-child(3){animation-delay:.06s}
+.page.on > *:nth-child(4){animation-delay:.09s}
+.page.on > *:nth-child(n+5){animation-delay:.12s}
+
+.nav button,.btn,.card,.item .box{transition:all var(--dur) var(--ease)}
+.btn:active{opacity:.75;transform:scale(.98)}
+.item .box{transform:scale(1)}
+.item.done .box{animation:pop .22s var(--ease)}
+@keyframes pop{0%{transform:scale(1)}45%{transform:scale(1.18)}100%{transform:scale(1)}}
+
+/* 用户在系统里关了动效就一律不放 —— 这不是可选项 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-delay:0s !important;
+    transition-duration:.01ms !important;scroll-behavior:auto !important}
+}
+
+/* ════════ 平板与横屏：侧栏展开成图标配文字 ════════ */
+@media (min-width:700px){
+  :root{--fs-hero:48px;--fs-title:26px;--pad:24px;--gap:16px}
+  .side{width:200px;padding-left:12px;padding-right:12px}
+  .brand{text-align:left;padding:0 8px;margin-bottom:22px}
+  .brand .logo{font-size:30px}
+  .brand .name{font-size:14px;margin-top:6px;word-break:normal}
+  .nav{gap:2px}
+  .nav button{
+    display:flex;align-items:center;gap:12px;text-align:left;
+    padding:12px 14px;font-size:15px;
+  }
+  .nav button .ico{display:inline;font-size:20px;margin:0;width:24px;text-align:center}
+  .main{padding:28px 32px 40px}
+}
+
+/* ════════ 桌面：卡片并排 ════════
+   标题、副标题、提示条永远占满整行；卡片默认半宽。
+   需要占满的重要卡片（英雄卡、长列表）加 class="card wide"。 */
+@media (min-width:1100px){
+  :root{--fs-hero:56px;--fs-title:30px;--pad:30px;--gap:20px}
+  .side{width:240px}
+  .main{padding:36px 44px 52px}
+  .page.on{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:var(--gap);align-content:start;
+  }
+  .page.on > .page-title,
+  .page.on > .page-sub,
+  .page.on > .banner,
+  .page.on > .card.wide{grid-column:1 / -1}
+}
+
+/* 超宽屏限制内容宽度并居中 —— 一行文字超过 40 个汉字就难读了 */
+@media (min-width:1700px){
+  .main > .page.on{max-width:1400px;margin:0 auto}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ==== 侧边栏 START ==== -->
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">🐑</div>
+      <div class="name">小羊的工作台</div>
+    </div>
+    <nav class="nav" id="nav">
+      <!-- 由 App.routes 自动渲染 -->
+    </nav>
+  </aside>
+  <!-- ==== 侧边栏 END ==== -->
+
+  <main class="main" id="main">
+
+    <!-- ==== 功能：首页 START ==== -->
+    <section class="page" id="page-home">
+      <div class="page-title">小羊，今天</div>
+      <div class="page-sub" id="homeDate"></div>
+
+      <div class="card wide">
+        <h2>📅 今天要做</h2>
+        <div id="homeTasks"></div>
+      </div>
+
+      <div class="card">
+        <h2>📆 下一个项目</h2>
+        <div id="homeNext"></div>
+      </div>
+
+      <div class="card">
+        <h2>💰 今天花了</h2>
+        <div class="hero num">¥<span id="homeExp">0.00</span></div>
+        <div id="homeBreak" style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"></div>
+        <div class="row" style="margin-top:14px;color:var(--text-dim);font-size:14px;border-top:1px dashed var(--line);padding-top:12px">
+          <span>本周支出</span>
+          <span class="mono" id="homeWeekExp" style="margin-left:auto;font-weight:500;color:var(--text)">¥0.00</span>
+        </div>
+      </div>
+    </section>
+    <!-- ==== 功能：首页 END ==== -->
+
+    <!-- ==== 功能：今日计划 START ==== -->
+    <section class="page" id="page-plan">
+      <div class="page-title">今日计划</div>
+      <div class="page-sub">固定行程每天自动重置，临时待办随手加、随手勾</div>
+
+      <div class="card wide">
+        <h2>🗓️ 固定行程</h2>
+        <div id="planFixed"></div>
+        <div class="row" style="margin-top:12px">
+          <input type="text" id="planFixedInput" placeholder="加一条固定行程，比如 9:00 站会">
+          <button class="btn" onclick="Plan.addFixed()">添加</button>
+        </div>
+      </div>
+
+      <div class="card wide">
+        <h2>✅ 临时待办</h2>
+        <div id="planTodo"></div>
+        <div class="row" style="margin-top:12px">
+          <input type="text" id="planTodoInput" placeholder="随手记一件今天要做的">
+          <button class="btn" onclick="Plan.addTodo()">添加</button>
+        </div>
+      </div>
+    </section>
+    <!-- ==== 功能：今日计划 END ==== -->
+
+    <!-- ==== 功能：月排期 START ==== -->
+    <section class="page" id="page-projects">
+      <div class="page-title">月排期</div>
+      <div class="page-sub">项目截止日落在日历上，整月安排一眼看清</div>
+
+      <div class="card wide">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <button class="btn ghost" onclick="Projects.prev()">‹</button>
+          <div class="num" id="projMonthLabel" style="font-size:18px;font-weight:500"></div>
+          <button class="btn ghost" onclick="Projects.next()">›</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">
+          <div class="hint" style="font-size:12px;padding:4px 0">一</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">二</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">三</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">四</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">五</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">六</div>
+          <div class="hint" style="font-size:12px;padding:4px 0">日</div>
+        </div>
+        <div id="projGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:4px"></div>
+        <p class="hint" style="margin-top:10px">在下方清单里填好截止日，项目会自动出现在这张月历上。点有项目的日期可看明细。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>📋 项目清单</h2>
+        <div id="projList"></div>
+        <div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:14px">
+          <input type="text" id="projName" placeholder="项目名称，比如 双十一大促">
+          <div class="row" style="margin-top:10px">
+            <input type="date" id="projDue" style="flex:1">
+            <input type="number" id="projProg" placeholder="进度%" min="0" max="100" style="flex:1">
+          </div>
+          <button class="btn" style="margin-top:10px" onclick="Projects.add()">添加项目</button>
+        </div>
+      </div>
+    </section>
+    <!-- ==== 功能：月排期 END ==== -->
+
+    <!-- ==== 功能：学习打卡 START ==== -->
+    <section class="page" id="page-study">
+      <div class="page-title">学习打卡</div>
+      <div class="page-sub">每天点一下，记今天学了多久</div>
+      <div class="card wide" style="text-align:center">
+        <div class="hint">今天已学习</div>
+        <div class="hero num"><span id="studyHours">0</span><span class="unit">小时</span></div>
+        <div class="row" style="justify-content:center;margin-top:16px">
+          <button class="btn" onclick="Study.add()">+1 小时</button>
+          <button class="btn ghost" onclick="Study.minus()">-1</button>
+        </div>
+        <p class="hint" id="studyTip"></p>
+      </div>
+      <div class="card wide">
+        <h2>📅 最近 7 天</h2>
+        <div id="studyWeek" style="display:flex;gap:8px;justify-content:space-between"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：学习打卡 END ==== -->
+
+    <!-- ==== 功能：记账 START ==== -->
+    <section class="page" id="page-money">
+      <div class="page-title">记账</div>
+      <div class="page-sub">生活开销按 餐饮 / 交通 / 住宿 / 娱乐 / 医疗 分类记录</div>
+      <div class="card wide">
+        <div class="hero num"><span id="expSum">0.00</span><span class="unit">本月支出</span></div>
+        <div class="row" style="margin-top:6px;color:var(--text-dim);font-size:14px">
+          <span>本月收入 <b id="incSum" class="mono">0.00</b></span>
+          <span style="margin-left:auto">结余 <b id="balSum" class="mono">0.00</b></span>
+        </div>
+      </div>
+      <div class="card wide">
+        <h2>📊 本月分类</h2>
+        <div id="moneyBreak" style="display:flex;gap:8px;justify-content:space-between"></div>
+      </div>
+      <div class="card wide">
+        <div class="row">
+          <select id="moneyType" style="flex:0 0 90px" onchange="Money.onType()">
+            <option value="exp">支出</option>
+            <option value="inc">收入</option>
+          </select>
+          <input type="number" id="moneyAmount" placeholder="金额" inputmode="decimal" style="flex:1">
+        </div>
+        <div id="moneyCatWrap" style="margin-top:10px">
+          <select id="moneyCat"></select>
+        </div>
+        <input type="text" id="moneyNote" placeholder="备注 / 明细（可选，比如 午餐、地铁卡充值）" style="margin-top:10px">
+        <button class="btn" style="margin-top:12px" onclick="Money.add()">记一笔</button>
+      </div>
+      <div class="card wide">
+        <h2>📒 最近记录</h2>
+        <div id="moneyList"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：记账 END ==== -->
+
+    <!-- ==== 功能：周复盘 START ==== -->
+    <section class="page" id="page-recap">
+      <div class="page-title">这一周</div>
+      <div class="page-sub">周日晚上看一眼，比任何提醒都管用</div>
+      <div class="card wide">
+        <div id="recapBody"></div>
+        <div class="row" style="margin-top:18px">
+          <button class="btn" onclick="Recap.makeCard()">生成图卡</button>
+        </div>
+        <p class="hint">生成一张能存下来的图，想发就发。图上不含你的具体记录内容。</p>
+      </div>
+    </section>
+    <!-- ==== 功能：周复盘 END ==== -->
+
+    <!-- 设置页是必备的，不要删 -->
+    <!-- ==== 功能：设置 START ==== -->
+    <section class="page" id="page-settings">
+      <div class="page-title">设置</div>
+
+      <div class="card">
+        <h2>💾 数据备份</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:12px">
+          你的所有数据都存在这台手机的浏览器里，不在任何服务器上。<br>
+          换手机、清理浏览器数据前，记得先导出备份。
+        </p>
+        <div class="row">
+          <button class="btn" onclick="Store.exportFile()">导出备份</button>
+          <button class="btn ghost" onclick="document.getElementById('importFile').click()">恢复备份</button>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="Store.importFile(this)">
+        <p class="hint" id="backupInfo"></p>
+      </div>
+
+      <!-- ==== 双端同步卡片 START ====（用户选单设备时删掉这张卡） -->
+      <div class="card wide" id="syncCard">
+        <h2>🔄 双端同步 <span class="hint" id="syncState" style="margin:0 0 0 auto;font-size:var(--fs-meta)"></span></h2>
+        <div id="syncOff">
+          <p class="hint" style="margin-top:0">
+            开启后手机和电脑登同一个账号，记的东西自动对齐。<br>
+            <b>数据会在你的设备和云端各存一份</b>，本地那份始终在，断网照样能记。<br>
+            云端那份是明文的——只有知道你密码的人能读，但平台运维理论上能看到。<br>
+            <b>密码忘了就进不去了，没有找回功能。</b>
+          </p>
+          <div style="margin-top:14px">
+            <input type="text" id="syncUser" placeholder="用户名（3-32 个字符，只用来定位你的数据）" autocomplete="username">
+          </div>
+          <div style="margin-top:10px">
+            <input type="password" id="syncPass" placeholder="密码（至少 8 位）" autocomplete="new-password">
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" onclick="Settings.enableSync()">开启同步</button>
+            <button class="btn ghost" onclick="Store.exportFile()">先导出备份</button>
+          </div>
+          <p class="hint">建议先导出一份备份再开——万一以后忘了密码，本地这份还在。</p>
+        </div>
+        <div id="syncOn" style="display:none">
+          <p class="hint" style="margin-top:0">账号：<b id="syncWho" class="mono"></b><br>上次同步：<span id="syncTime"></span></p>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" onclick="Sync.pull(true)">立即同步</button>
+            <button class="btn ghost" onclick="Settings.changePass()">改密码</button>
+            <button class="btn ghost" onclick="Sync.disable()">关闭同步</button>
+          </div>
+          <p class="hint">
+            刚在另一台设备改的东西，这边最多等一分钟才看得到（云端缓存机制），
+            等不及就点「立即同步」。
+          </p>
+        </div>
+      </div>
+      <!-- ==== 双端同步卡片 END ==== -->
+
+      <div class="card">
+        <h2>⚠️ 危险操作</h2>
+        <button class="btn danger" onclick="Store.wipe()">清空所有数据</button>
+        <p class="hint">清空前请确认已经导出过备份，这个操作无法撤销。</p>
+      </div>
+
+      <div class="card">
+        <p class="hint" style="margin:0;text-align:center">
+          小羊的工作台<br>
+          <span style="opacity:.6">由 不一书个人工作台生成器 生成</span>
+        </p>
+      </div>
+    </section>
+    <!-- ==== 功能：设置 END ==== -->
+
+  </main>
+</div>
+
+<button class="fab-rec" id="fabRec" onclick="Money.quickAdd()">＋ 记一笔</button>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   Store · 存储抽象层
+   所有数据读写都必须走这里，不要直接用 localStorage。
+
+   ── 为什么数组型数据要用 list/upsert 而不是 get/set ──
+   Store.set('money', 整个数组) 是「整本账一起覆盖」。单设备没问题，
+   一旦两台设备各自离线改过，后上传的那份会把另一份的改动无声吞掉：
+
+     手机 10 条 → 加 1 条 = 11 条，上传
+     电脑 10 条 → 加另 1 条 = 11 条，后上传 → 手机加的那条消失
+
+   所以数组型一律用 upsert / softDelete，每条带修改时间，合并时逐条比对。
+   ═══════════════════════════════════════════════════════════ */
+const Store = (() => {
+  const NS  = 'bysdash:';
+  const SEC = 'bysdash$secret:';
+  const TOMB_TTL = 30 * 864e5;   // 墓碑保留 30 天，之后清掉（那时各端早同步过了）
+
+  const driver = {
+    get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k,v){
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+      catch(e){
+        // 配额超了几乎总是因为存了没压缩的图片
+        UI.toast('存储空间满了，请到设置里导出备份后清理旧数据');
+        console.error(e); return false;
+      }
+    },
+    remove(k){ localStorage.removeItem(k); },
+    keys(){ return Object.keys(localStorage); }
+  };
+
+  const now = () => Date.now();
+
+  /** 按 id 逐条合并两个列表：同 id 取修改时间更新的那条 */
+  function mergeList(a, b){
+    const m = new Map();
+    for (const it of [...(a || []), ...(b || [])]) {
+      if (!it || !it.id) continue;
+      const prev = m.get(it.id);
+      if (!prev || (it._u || 0) > (prev._u || 0)) m.set(it.id, it);
+    }
+    return [...m.values()];
+  }
+
+  const S = {
+    /* ── 单值：配置、开关、计数快照这类 ── */
+    get(key, fallback = null){
+      const v = driver.get(NS + key);
+      return v === null || v === undefined ? fallback : v;
+    },
+    set(key, val){
+      const ok = driver.set(NS + key, val);
+      if (ok) this._touch();
+      return ok;
+    },
+    remove(key){ driver.remove(NS + key); this._touch(); },
+
+    /* ── 数组型：一条一条存，可合并 ── */
+    /** 读列表：过滤掉墓碑，顺手清理过期墓碑 */
+    list(key, sort){
+      const raw = this.get(key, []);
+      if (!Array.isArray(raw)) return [];
+      const cut = now() - TOMB_TTL;
+      const alive = [], keep = [];
+      for (const it of raw) {
+        if (it && it._d) { if ((it._u || 0) > cut) keep.push(it); continue; }
+        if (it) { alive.push(it); keep.push(it); }
+      }
+      if (keep.length !== raw.length) driver.set(NS + key, keep);  // 静默清理，不算一次写
+      return sort ? alive.sort(sort) : alive;
+    },
+
+    /** 增或改一条。没有 id 就生成一个；自动打修改时间 */
+    upsert(key, item){
+      const raw = this.get(key, []);
+      const it = Object.assign({}, item);
+      if (!it.id) it.id = Util.uid();
+      it._u = now();
+      delete it._d;
+      const i = raw.findIndex(x => x && x.id === it.id);
+      if (i >= 0) raw[i] = Object.assign({}, raw[i], it); else raw.push(it);
+      this.set(key, raw);
+      return it;
+    },
+
+    /** 软删除：留一个墓碑，否则另一台设备同步回来会把它复活 */
+    softDelete(key, id){
+      const raw = this.get(key, []);
+      const i = raw.findIndex(x => x && x.id === id);
+      if (i >= 0) raw[i] = { id, _d: 1, _u: now() };
+      else raw.push({ id, _d: 1, _u: now() });
+      this.set(key, raw);
+    },
+
+    /** 计数器：存成事件列表而不是一个数字。
+        数字没法正确合并（取大值会丢、相加会重复），列表天然可以。 */
+    incr(key, n = 1){
+      const raw = this.get(key, []);
+      for (let i = 0; i < n; i++) raw.push({ id: Util.uid(), _u: now() });
+      this.set(key, raw);
+      return this.count(key);
+    },
+    decr(key){
+      const alive = this.list(key);
+      if (alive.length) this.softDelete(key, alive[alive.length - 1].id);
+      return this.count(key);
+    },
+    count(key){ return this.list(key).length; },
+
+    /* ── 按天：key 自带日期，两台设备改的是不同 key，天然不冲突 ── */
+    getDaily(key, fallback = null){ return this.get(key + ':' + Util.today(), fallback); },
+    setDaily(key, val){ return this.set(key + ':' + Util.today(), val); },
+    listDaily(key, sort){ return this.list(key + ':' + Util.today(), sort); },
+    upsertDaily(key, item){ return this.upsert(key + ':' + Util.today(), item); },
+    incrDaily(key, n = 1){ return this.incr(key + ':' + Util.today(), n); },
+    decrDaily(key){ return this.decr(key + ':' + Util.today()); },
+    countDaily(key){ return this.count(key + ':' + Util.today()); },
+
+    /* ── 敏感数据：独立命名空间，不进备份 ── */
+    getSecret(key){ return driver.get(SEC + key); },
+    setSecret(key, val){ return driver.set(SEC + key, val); },
+
+
+    /* ── 旧版数据迁移 ──
+       v1.0 生成的工作台里，体重 [{date,value}]、日记 [{date,text}]、读书 [{title,...}]
+       这类结构是没有 id 的。而合并是按 id 做的，没 id 的条目会被整个跳过——
+       也就是升级后一开同步，这些历史记录会全部消失。
+       所以启动时补一次 id。
+
+       id 必须由内容算出来（不能用随机数）：手机和电脑各自迁移同一条记录时，
+       算出的 id 要一样，否则合并后会变成两条重复。 */
+    _stableId(o){
+      const s = JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+      return 'm' + (h >>> 0).toString(36);
+    },
+
+    migrate(){
+      if (this.get('_migrated')) return 0;
+      let n = 0;
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => {
+        const v = driver.get(k);
+        if (!Array.isArray(v) || !v.length) return;
+        let touched = false;
+        const fixed = v.map(it => {
+          if (!it || typeof it !== 'object') return it;
+          const o = Object.assign({}, it);
+          if (!o.id) { o.id = this._stableId(it); touched = true; }
+          if (!o._u) { o._u = 1; touched = true; }   // 标成很早，新改动永远胜出
+          return o;
+        });
+        if (touched) { driver.set(k, fixed); n++; }
+      });
+      this.set('_migrated', Date.now());
+      if (n) console.info(`[迁移] 已为 ${n} 组历史数据补齐标识，一条没少`);
+      return n;
+    },
+
+    /* ── 供云同步用 ── */
+    _touch(){
+      driver.set(NS + '_lastWrite', now());
+      if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.schedule();
+    },
+    mergeList,
+    /** 把远端整包数据合并进本地。数组型逐条合并，单值取时间新的 */
+    mergeRemote(remote){
+      if (!remote || typeof remote !== 'object') return 0;
+      let changed = 0;
+      for (const [key, rv] of Object.entries(remote)) {
+        if (key.startsWith('_')) continue;
+        const lv = this.get(key, null);
+        if (Array.isArray(rv)) {
+          const merged = mergeList(Array.isArray(lv) ? lv : [], rv);
+          if (JSON.stringify(merged) !== JSON.stringify(lv)) { driver.set(NS + key, merged); changed++; }
+        } else if (lv === null || lv === undefined) {
+          driver.set(NS + key, rv); changed++;
+        }
+        // 单值且两边都有：保守起来保留本地，避免远端旧值覆盖刚改的设置
+      }
+      return changed;
+    },
+    /** 导出给云端或备份用的整包（不含 secret） */
+    dump(){
+      const data = {};
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => {
+        data[k.slice(NS.length)] = driver.get(k);
+      });
+      return data;
+    },
+
+    /* ── 备份 ── */
+    exportAll(){
+      return { app:'小羊的工作台', version:2, exportedAt:new Date().toISOString(), data:this.dump() };
+    },
+
+    exportFile(){
+      const blob = new Blob([JSON.stringify(this.exportAll(), null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '小羊备份-' + Util.today() + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      this.set('_lastBackup', now());
+      UI.toast('已导出，建议转发到微信文件传输助手存一份');
+      Settings.refreshBackupInfo();
+    },
+
+    importFile(input){
+      const f = input.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.data) throw new Error('格式不对');
+          if (!confirm('恢复备份会与当前数据合并，确定吗？')) return;
+          // 用合并而不是覆盖：万一用户导入的是旧备份，现有数据不会被抹掉
+          const n = this.mergeRemote(parsed.data);
+          Object.entries(parsed.data).forEach(([k,v]) => {
+            if (!Array.isArray(v) && this.get(k, null) === null) driver.set(NS + k, v);
+          });
+          UI.toast('已合并 ' + n + ' 项，正在重新加载');
+          setTimeout(() => location.reload(), 900);
+        } catch(err){ UI.toast('文件读不了，可能不是备份文件'); }
+      };
+      r.readAsText(f);
+      input.value = '';
+    },
+
+    wipe(){
+      if (!confirm('确定清空所有数据？这个操作无法撤销。')) return;
+      if (!confirm('再确认一次：真的要清空吗？')) return;
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => driver.remove(k));
+      location.reload();
+    }
+  };
+  return S;
+})();
+
+
+/* ═══════════════════════════════════════════════════════════
+   Util · 工具
+   ═══════════════════════════════════════════════════════════ */
+const Util = {
+  today(){
+    const d = new Date();
+    return d.getFullYear() + '-' +
+           String(d.getMonth()+1).padStart(2,'0') + '-' +
+           String(d.getDate()).padStart(2,'0');
+  },
+  uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); },
+  dateOf(d){
+    return d.getFullYear() + '-' +
+           String(d.getMonth()+1).padStart(2,'0') + '-' +
+           String(d.getDate()).padStart(2,'0');
+  },
+  esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
+
+  // 图片必须压缩后再存，否则几张手机原图就撑爆 localStorage
+  compressImage(file, maxW = 800, quality = .72){
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const cv = document.createElement('canvas');
+        cv.width  = img.width  * scale;
+        cv.height = img.height * scale;
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL('image/jpeg', quality));
+        URL.revokeObjectURL(img.src);
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   UI · 界面工具
+   ═══════════════════════════════════════════════════════════ */
+const UI = {
+  toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(this._t);
+    this._t = setTimeout(() => t.classList.remove('on'), 2200);
+  },
+  banner(html, pageId = null){
+    const box = document.createElement('div');
+    box.className = 'banner';
+    box.innerHTML = html;
+    const target = pageId ? document.getElementById(pageId) : document.querySelector('.page.on');
+    target?.prepend(box);
+    return box;
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   App · 路由与启动
+   每加一个功能，在 routes 里加一条，侧边栏自动就有了。
+   ═══════════════════════════════════════════════════════════ */
+const App = {
+  routes: [
+    { id:'home',     icon:'🏠', name:'首页',    onShow: () => Home.render() },
+    { id:'plan',     icon:'📅', name:'今日计划', onShow: () => Plan.render() },
+    { id:'projects', icon:'📆', name:'月排期', onShow: () => Projects.render() },
+    { id:'study',    icon:'⏰', name:'学习打卡', onShow: () => Study.render() },
+    { id:'money',    icon:'💰', name:'记账',    onShow: () => Money.render() },
+    { id:'recap',    icon:'📊', name:'周复盘',  onShow: () => Recap.render() },
+    { id:'settings', icon:'⚙️', name:'设置',    onShow: () => Settings.render() }
+  ],
+
+  go(id){
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
+    document.getElementById('page-' + id)?.classList.add('on');
+    document.querySelectorAll('#nav button').forEach(b =>
+      b.classList.toggle('on', b.dataset.id === id));
+    document.getElementById('main').scrollTop = 0;
+    Store.set('_lastPage', id);
+    this.routes.find(r => r.id === id)?.onShow?.();
+  },
+
+  init(){
+    Store.migrate();          // 旧版数据补齐 id，无感升级
+    // 渲染侧边栏
+    document.getElementById('nav').innerHTML = this.routes.map(r =>
+      `<button data-id="${r.id}" onclick="App.go('${r.id}')">
+         <span class="ico">${r.icon}</span>${r.name}
+       </button>`).join('');
+
+    // 回到上次看的那一页
+    const last = Store.get('_lastPage');
+    this.go(this.routes.some(r => r.id === last) ? last : this.routes[0].id);
+
+    this.checkBackup();
+    if (typeof Sync !== 'undefined') Sync.init();
+  },
+
+  /** 重绘当前页。同步拉到新数据后调用 */
+  refresh(){
+    const cur = document.querySelector('.page.on');
+    if (!cur) return;
+    const id = cur.id.replace('page-', '');
+    this.routes.find(r => r.id === id)?.onShow?.();
+  },
+
+  // 用户永远不会主动点导出，所以要主动提醒
+  checkBackup(){
+    const last = Store.get('_lastBackup');
+    const write = Store.get('_lastWrite');
+    if (!write) return;                                  // 还没存过东西，不用提醒
+    const days = last ? (Date.now() - last) / 864e5 : 99;
+    if (days < 7) return;
+    const b = UI.banner(
+      `<span>${last ? '已经 ' + Math.floor(days) + ' 天没备份了' : '记得备份一下，数据只在这台手机上'}</span>
+       <button onclick="App.go('settings')">去备份</button>`);
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   Settings · 设置页
+   ═══════════════════════════════════════════════════════════ */
+const Settings = {
+  // 本工作台不含联网功能，keys 留空，HTML 里的 apiCard 会在 render 时自动移除
+  keys: [],
+
+  render(){
+    this.refreshBackupInfo();
+    this.renderSync();
+    this.keys.forEach(k => {
+      const el = document.getElementById('key_' + k);
+      if (el) el.value = Store.getSecret(k) || '';
+    });
+    if (!this.keys.length) document.getElementById('apiCard')?.remove();
+  },
+
+  enableSync(){
+    Sync.enable(document.getElementById('syncUser').value,
+                document.getElementById('syncPass').value);
+  },
+
+  changePass(){
+    const np = prompt('输入新密码（至少 8 位）');
+    if (np) Sync.changePass(np);
+  },
+
+  renderSync(){
+    const card = document.getElementById('syncCard');
+    if (!card || typeof Sync === 'undefined') return;
+    const on = Sync.on();
+    document.getElementById('syncOff').style.display = on ? 'none' : 'block';
+    document.getElementById('syncOn').style.display  = on ? 'block' : 'none';
+    if (on) {
+      document.getElementById('syncWho').textContent = Sync.cfg().user;
+      const t = Store.get('_syncAt');
+      document.getElementById('syncTime').textContent =
+        t ? new Date(t).toLocaleString('zh-CN') : '还没同步过';
+    }
+  },
+
+  saveKeys(){
+    this.keys.forEach(k => {
+      const el = document.getElementById('key_' + k);
+      if (el) Store.setSecret(k, el.value.trim());
+    });
+    UI.toast('已保存');
+  },
+
+  refreshBackupInfo(){
+    const last = Store.get('_lastBackup');
+    const el = document.getElementById('backupInfo');
+    if (el) el.textContent = last
+      ? '上次备份：' + new Date(last).toLocaleDateString('zh-CN')
+      : '还没备份过';
+  }
+};
+
+
+/* ==== 双端同步 START ====
+   用户选「只在一台设备用」时，把这整段（以及设置页里的 syncCard）删掉。
+
+   三条设计红线，破了就会烧掉免费额度或者丢数据：
+   1. 本地优先 —— 写入永远先落 localStorage，界面立刻变。云端是异步的。
+      断网、KV 抽风、额度用完，工作台照常能用，只是不同步。
+   2. 绝不轮询 —— 只在「打开时 / 切回前台 / 手动刷新」拉取。
+      每 30 秒轮一次的话，一台设备一个月就是 8 万多次函数调用。
+   3. 推送防抖 —— 改动后等 4 秒再推，把连续操作合并成一次请求。
+      勾 10 个待办应该是 1 次调用，不是 10 次。 */
+const Sync = {
+  DEBOUNCE: 4000,
+  _timer: null,
+  _busy: false,
+
+  cfg(){ return Store.get('_sync', { on:false, user:'' }); },
+  on(){ return !!this.cfg().on; },
+  pass(){ return Store.getSecret('syncPass') || ''; },
+
+  async call(action, extra = {}){
+    const c = this.cfg();
+    const r = await fetch('/api/sync', {
+      method:'POST',
+      headers:{ 'content-type':'application/json' },
+      body: JSON.stringify(Object.assign({ action, user:c.user, pass:this.pass() }, extra))
+    });
+    const j = await r.json().catch(() => ({ error:'返回格式不对' }));
+    if (!r.ok) throw new Error(j.error || ('请求失败 ' + r.status));
+    return j;
+  },
+
+  /** 开启同步：首次会把这个用户名注册下来 */
+  async enable(user, pass){
+    user = (user || '').trim().toLowerCase();
+    if (user.length < 3) return UI.toast('用户名至少 3 个字符');
+    if ((pass || '').length < 8) return UI.toast('密码至少 8 位');
+    Store.set('_sync', { on:true, user });
+    Store.setSecret('syncPass', pass);
+    try {
+      const j = await this.call('push', { data: Store.dump() });   // push 兼注册
+      if (j.data) Store.mergeRemote(j.data);
+      Store.set('_syncAt', Date.now());
+      UI.toast(j.created ? '同步已开启' : '已连上，数据已合并');
+      setTimeout(() => location.reload(), 900);
+    } catch(e){
+      Store.set('_sync', { on:false, user:'' });
+      Store.setSecret('syncPass', '');
+      UI.toast(e.message);
+    }
+  },
+
+  disable(){
+    if (!confirm('关闭同步？本地数据一条不会少，只是不再和云端对齐。')) return;
+    Store.set('_sync', { on:false, user:'' });
+    Store.setSecret('syncPass', '');
+    UI.toast('已关闭同步');
+    Settings.render();
+  },
+
+  async changePass(np){
+    if ((np || '').length < 8) return UI.toast('新密码至少 8 位');
+    try {
+      await this.call('chpass', { newPass: np });
+      Store.setSecret('syncPass', np);
+      UI.toast('密码已改');
+    } catch(e){ UI.toast(e.message); }
+  },
+
+  /** 拉取并合并。失败一律静默降级——本地数据才是主的 */
+  async pull(loud){
+    if (!this.on() || this._busy) return;
+    this._busy = true;
+    this.status('同步中');
+    try {
+      const j = await this.call('pull');
+      const n = Store.mergeRemote(j.data || {});
+      Store.set('_syncAt', Date.now());
+      this.status('已同步');
+      if (n) { if (loud) UI.toast('拉到 ' + n + ' 处更新'); App.refresh(); }
+      else if (loud) UI.toast('已是最新');
+    } catch(e){
+      this.status('未同步');
+      if (loud) UI.toast(e.message.includes('NO_ACCOUNT') ? '云端还没有数据' : e.message);
+    } finally { this._busy = false; }
+  },
+
+  /** 改动后延迟推送，把连续操作合并成一次 */
+  schedule(){
+    if (!this.on()) return;
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.push(), this.DEBOUNCE);
+  },
+
+  async push(){
+    if (!this.on() || this._busy) return;
+    this._busy = true;
+    this.status('同步中');
+    try {
+      const j = await this.call('push', { data: Store.dump() });
+      if (j.data) Store.mergeRemote(j.data);
+      Store.set('_syncAt', Date.now());
+      this.status('已同步');
+    } catch(e){
+      this.status('未同步');
+      console.warn('同步失败，本地数据不受影响：', e.message);
+    } finally { this._busy = false; }
+  },
+
+  status(t){
+    const el = document.getElementById('syncState');
+    if (el) el.textContent = t;
+  },
+
+  init(){
+    if (!this.on()) return;
+    this.pull();                                   // 打开时拉一次
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.pull();           // 切回前台再拉一次。到此为止，不轮询
+    });
+    window.addEventListener('online', () => this.push());
+  }
+};
+/* ==== 双端同步 END ==== */
+
+
+/* ==== 功能：周复盘 START ====
+   这是默认功能，别删。它的作用不只是「看数据」——
+   人不会分享自己的待办列表，但会分享「我连续记录了 100 天」。
+   一张能存下来的图卡，传播效率比界面好看高一个量级。 */
+const Recap = {
+  /** 把本周数据汇总成几个数字。功能不同就改这里，其余不用动 */
+  collect(){
+    const days = [], today = new Date();
+    const dow = (today.getDay() + 6) % 7;               // 周一为一周之始
+    for (let i = 0; i < 7; i++){
+      const d = new Date(today); d.setDate(today.getDate() - dow + i);
+      days.push(Util.dateOf(d));
+    }
+    let studyHours = 0, expense = 0, planDone = 0;
+    days.forEach(d => {
+      studyHours += Store.count('study:' + d);
+      expense += Store.list('money').filter(e => e.date === d && e.type !== 'inc')
+                           .reduce((s, e) => s + (e.amount || 0), 0);
+      planDone += (Store.get('plan_fixed_done:' + d) || []).length;
+    });
+    // 连续记录天数：从今天往回数，直到有一天完全没记录
+    let streak = 0;
+    for (let i = 0; i < 400; i++){
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      const ds = Util.dateOf(d);
+      const active = Store.count('study:' + ds) > 0
+        || Store.list('money').some(e => e.date === ds)
+        || (Store.get('plan_fixed_done:' + ds) || []).length > 0
+        || Store.list('plan_todo:' + ds).length > 0;
+      if (!active) break;
+      streak++;
+    }
+    return { days, studyHours, expense, planDone, streak, from: days[0], to: days[6] };
+  },
+
+  render(){
+    const r = this.collect();
+    const el = document.getElementById('recapBody');
+    if (!el) return;
+    el.innerHTML = `
+      <div class="hero num">${r.streak}<span class="unit">天连续记录</span></div>
+      <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:18px">
+        <div><div class="num" style="font-size:26px">${r.studyHours}</div><div class="hint">本周学习(小时)</div></div>
+        <div><div class="num" style="font-size:26px">¥${r.expense.toFixed(2)}</div><div class="hint">本周支出</div></div>
+        <div><div class="num" style="font-size:26px">${r.planDone}</div><div class="hint">计划完成(项)</div></div>
+      </div>
+      <p class="hint" style="margin-top:14px">${r.from} 到 ${r.to}</p>`;
+  },
+
+  /** 画一张 1080×1350 的图卡，取当前主题色，右下角轻署名 */
+  async makeCard(){
+    const r = this.collect();
+    const cs = getComputedStyle(document.documentElement);
+    const v = n => cs.getPropertyValue(n).trim();
+    const W = 1080, H = 1350, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const font = (sz, w) => `${w||400} ${sz}px -apple-system,"PingFang SC",system-ui,sans-serif`;
+
+    g.fillStyle = v('--bg') || '#ebe3d9'; g.fillRect(0,0,W,H);
+    g.fillStyle = v('--card') || '#fff';
+    const pad = 72, cw = W - pad*2;
+    if (g.roundRect){ g.beginPath(); g.roundRect(pad, 180, cw, 900, 40); g.fill(); }
+    else g.fillRect(pad, 180, cw, 900);
+
+    g.fillStyle = v('--accent') || '#2d2620';
+    g.font = font(30, 500);
+    g.fillText('这一周', pad + 56, 300);
+
+    g.fillStyle = v('--text') || '#3d352c';
+    g.font = font(170, 500);
+    g.fillText(String(r.streak), pad + 56, 480);
+    g.font = font(36);
+    g.fillStyle = v('--text-dim') || '#9c8f80';
+    g.fillText('天连续记录', pad + 56 + g.measureText(String(r.streak)).width + 210, 480);
+
+    g.font = font(34);
+    g.fillText(`${r.from}  —  ${r.to}`, pad + 56, 560);
+
+    // 三项指标
+    const stats = [
+      ['学习', r.studyHours + ' h'],
+      ['支出', '¥' + r.expense.toFixed(2)],
+      ['计划', r.planDone + ' 项']
+    ];
+    let sx = pad + 56;
+    stats.forEach(([label, val]) => {
+      g.fillStyle = v('--text') || '#3d352c';
+      g.font = font(40, 500);
+      g.fillText(val, sx, 690);
+      g.fillStyle = v('--text-dim') || '#9c8f80';
+      g.font = font(28);
+      g.fillText(label, sx, 738);
+      sx += 300;
+    });
+
+    g.fillStyle = v('--text-dim') || '#999';
+    g.font = font(26);
+    g.fillText('小羊的工作台', pad + 56, 1010);
+    g.font = font(22);
+    g.fillText('由 不一书个人工作台生成器 生成', pad + 56, 1046);
+
+    cv.toBlob(b => {
+      const url = URL.createObjectURL(b);
+      const a = document.createElement('a');
+      a.href = url; a.download = `这一周-${r.to}.png`;
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        UI.toast('图卡已保存到下载目录');
+      }, 800);
+    }, 'image/png');
+  }
+};
+/* ==== 功能：周复盘 END ==== */
+
+
+/* ==== 功能：今日计划 START ==== */
+const Plan = {
+  render(){ this.renderFixed(); this.renderTodo(); },
+  renderFixed(){
+    const tpl = Store.list('plan_template');
+    const done = Store.getDaily('plan_fixed_done', []);
+    const el = document.getElementById('planFixed');
+    if (!el) return;
+    el.innerHTML = tpl.length
+      ? tpl.map(x => {
+          const d = done.includes(x.id);
+          return `<div class="item ${d ? 'done' : ''}" onclick="Plan.toggleFixed('${x.id}')">
+            <div class="box">${d ? '✓' : ''}</div>
+            <span class="grow">${Util.esc(x.text)}</span>
+            <button class="del" onclick="event.stopPropagation();Plan.delFixed('${x.id}')">✕</button>
+          </div>`;
+        }).join('')
+      : '<div class="empty">还没有固定行程，加一条试试</div>';
+  },
+  addFixed(){
+    const el = document.getElementById('planFixedInput');
+    const text = el.value.trim();
+    if (!text) return;
+    Store.upsert('plan_template', { text });
+    el.value = '';
+    this.renderFixed();
+  },
+  delFixed(id){ Store.softDelete('plan_template', id); this.renderFixed(); },
+  toggleFixed(id){
+    const done = Store.getDaily('plan_fixed_done', []);
+    const i = done.indexOf(id);
+    if (i >= 0) done.splice(i, 1); else done.push(id);
+    Store.setDaily('plan_fixed_done', done);
+    this.renderFixed();
+  },
+  renderTodo(){
+    const list = Store.listDaily('plan_todo');
+    const el = document.getElementById('planTodo');
+    if (!el) return;
+    el.innerHTML = list.length
+      ? list.map(x => `<div class="item ${x.done ? 'done' : ''}" onclick="Plan.toggleTodo('${x.id}')">
+            <div class="box">${x.done ? '✓' : ''}</div>
+            <span class="grow">${Util.esc(x.text)}</span>
+            <button class="del" onclick="event.stopPropagation();Plan.delTodo('${x.id}')">✕</button>
+          </div>`).join('')
+      : '<div class="empty">今天还没临时待办</div>';
+  },
+  addTodo(){
+    const el = document.getElementById('planTodoInput');
+    const text = el.value.trim();
+    if (!text) return;
+    Store.upsertDaily('plan_todo', { text, done: false });
+    el.value = '';
+    this.renderTodo();
+  },
+  toggleTodo(id){
+    const list = Store.listDaily('plan_todo');
+    const it = list.find(x => x.id === id);
+    if (it) Store.upsertDaily('plan_todo', { id, done: !it.done });
+    this.renderTodo();
+  },
+  delTodo(id){ Store.softDelete('plan_todo', id); this.renderTodo(); }
+};
+/* ==== 功能：今日计划 END ==== */
+
+/* ==== 功能：月排期 START ==== */
+const Projects = {
+  _view: null,
+  render(){
+    if (!this._view) this._view = new Date();
+    this.renderMonth();
+    this.renderList();
+  },
+  renderMonth(){
+    const view = this._view || (this._view = new Date());
+    const y = view.getFullYear(), m = view.getMonth();
+    const label = document.getElementById('projMonthLabel');
+    if (label) label.textContent = y + '年' + (m + 1) + '月';
+    const first = new Date(y, m, 1);
+    const startDow = (first.getDay() + 6) % 7;            // 周一为一周之首
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const today = Util.dateOf(new Date());
+    const list = Store.list('projects');
+    const byDate = {};
+    list.forEach(function(p){ if (p.due) (byDate[p.due] = byDate[p.due] || []).push(p); });
+    const cells = [];
+    for (let i = 0; i < startDow; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++)
+      cells.push(y + '-' + String(m + 1).padStart(2,'0') + '-' + String(d).padStart(2,'0'));
+    const grid = document.getElementById('projGrid');
+    if (!grid) return;
+    grid.innerHTML = cells.map(function(ds){
+      if (!ds) return '<div></div>';
+      const dd = parseInt(ds.slice(-2), 10);
+      const isToday = ds === today;
+      const projs = byDate[ds] || [];
+      let tags = '';
+      projs.slice(0, 2).forEach(function(p){
+        tags += '<div style="font-size:10px;line-height:1.25;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+              + (isToday ? ';color:#fff' : '') + '">' + Util.esc(p.name) + '</div>';
+      });
+      const more = projs.length > 2
+        ? '<div style="font-size:10px;' + (isToday ? 'color:#fff' : 'color:var(--text-dim)') + '">+' + (projs.length - 2) + '</div>'
+        : '';
+      const title = projs.map(function(p){ return p.name; }).join('、');
+      const cellStyle = 'min-height:48px;border:1px solid var(--line);border-radius:8px;padding:4px;'
+                      + (isToday ? 'background:var(--accent);color:#fff' : 'background:var(--card)');
+      const onClick = projs.length ? 'Projects.tap(\'' + ds + '\')' : '';
+      const dayColor = isToday ? 'opacity:.9' : 'color:var(--text-dim)';
+      return '<div style="' + cellStyle + '" onclick="' + onClick + '" title="' + Util.esc(title) + '">'
+           + '<div style="font-size:12px;' + dayColor + '">' + dd + '</div>'
+           + tags + more + '</div>';
+    }).join('');
+  },
+  tap(ds){
+    const projs = Store.list('projects').filter(function(p){ return p.due === ds; });
+    if (!projs.length) return;
+    UI.toast(projs.map(function(p){ return p.name; }).join('、') + ' · 截止 ' + ds);
+  },
+  prev(){ (this._view || (this._view = new Date())).setMonth(this._view.getMonth() - 1); this.renderMonth(); },
+  next(){ (this._view || (this._view = new Date())).setMonth(this._view.getMonth() + 1); this.renderMonth(); },
+  renderList(){
+    const list = Store.list('projects').slice().sort(function(a, b){ return (a.due || '9999').localeCompare(b.due || '9999'); });
+    const el = document.getElementById('projList');
+    if (!el) return;
+    if (!list.length){ el.innerHTML = '<div class="empty">还没有项目，加一个吧</div>'; return; }
+    const today = new Date(); today.setHours(0,0,0,0);
+    el.innerHTML = list.map(function(p){
+      const due = p.due ? new Date(p.due + 'T00:00:00') : null;
+      const days = due ? Math.round((due - today) / 864e5) : null;
+      const urgent = days !== null && days <= 3;
+      const dueTxt = days === null ? '无截止日' : days < 0 ? '已逾期 ' + (-days) + ' 天' : days === 0 ? '今天截止' : '剩 ' + days + ' 天';
+      const prog = p.progress || 0;
+      return '<div class="item" style="' + (urgent ? 'background:rgba(217,83,79,.10);border-radius:10px;padding:10px' : '') + '">'
+        + '<div class="grow">'
+        + '<div style="font-weight:500">' + Util.esc(p.name) + (urgent ? ' 🔥' : '') + '</div>'
+        + '<div class="hint" style="margin:2px 0 0">截止 ' + Util.esc(p.due || '—') + ' · ' + dueTxt + '</div>'
+        + '<div style="margin-top:6px;height:6px;background:var(--line);border-radius:4px;overflow:hidden">'
+        + '<div style="width:' + prog + '%;height:100%;background:var(--accent)"></div></div>'
+        + '<div class="hint" style="margin:2px 0 0">进度 ' + prog + '%</div>'
+        + '</div>'
+        + '<button class="del" onclick="Projects.del(\'' + p.id + '\')">✕</button>'
+        + '</div>';
+    }).join('');
+  },
+  add(){
+    const name = document.getElementById('projName').value.trim();
+    const due = document.getElementById('projDue').value;
+    if (!name || !due){ UI.toast('项目名和截止日都要填'); return; }
+    const prog = parseInt(document.getElementById('projProg').value) || 0;
+    Store.upsert('projects', { name, due, progress: Math.max(0, Math.min(100, prog)) });
+    document.getElementById('projName').value = '';
+    document.getElementById('projDue').value = '';
+    document.getElementById('projProg').value = '';
+    this.renderMonth(); this.renderList();
+  },
+  del(id){ Store.softDelete('projects', id); this.renderMonth(); this.renderList(); }
+};
+/* ==== 功能：月排期 END ==== */
+
+/* ==== 功能：学习打卡 START ==== */
+const Study = {
+  render(){
+    const h = Store.countDaily('study');
+    const hEl = document.getElementById('studyHours');
+    if (hEl) hEl.textContent = h;
+    const tip = document.getElementById('studyTip');
+    if (tip) tip.textContent = h > 0 ? '今天已经打卡啦，真棒 💪' : '今天还没打卡，点一下记录第一小时';
+    const days = [];
+    for (let i = 6; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); days.push(Util.dateOf(d)); }
+    const box = document.getElementById('studyWeek');
+    if (!box) return;
+    box.innerHTML = days.map(d => {
+      const n = Store.count('study:' + d);
+      return `<div style="text-align:center;flex:1">
+        <div style="font-size:18px;font-weight:500;color:${n ? 'var(--accent)' : 'var(--text-dim)'}">${n}</div>
+        <div class="hint" style="margin:0">${'日一二三四五六'[new Date(d + 'T00:00:00').getDay()]}</div>
+      </div>`;
+    }).join('');
+  },
+  add(){ Store.incrDaily('study', 1); this.render(); },
+  minus(){ if (Store.countDaily('study') > 0) Store.decrDaily('study'); this.render(); }
+};
+/* ==== 功能：学习打卡 END ==== */
+
+/* ==== 功能：记账 START ==== */
+const Money = {
+  CATS: ['餐饮', '交通', '住宿', '娱乐', '医疗', '其他'],
+  render(){
+    this.renderCats();
+    this.onType();
+    this.renderSums();
+    this.renderBreakdown();
+    this.renderList();
+  },
+  renderCats(){
+    const sel = document.getElementById('moneyCat');
+    if (!sel || sel.options.length) return;
+    sel.innerHTML = this.CATS.map(c => '<option value="' + c + '">' + c + '</option>').join('');
+  },
+  onType(){
+    const type = document.getElementById('moneyType');
+    const wrap = document.getElementById('moneyCatWrap');
+    if (type && wrap) wrap.style.display = type.value === 'inc' ? 'none' : 'block';
+  },
+  thisMonth(){ return Util.today().slice(0, 7); },
+  renderSums(){
+    const list = Store.list('money');
+    const m = this.thisMonth();
+    let exp = 0, inc = 0;
+    list.forEach(e => {
+      if (e.date && e.date.startsWith(m)){
+        if (e.type === 'inc') inc += (e.amount || 0); else exp += (e.amount || 0);
+      }
+    });
+    const bal = inc - exp;
+    const f = n => n.toFixed(2);
+    if (document.getElementById('expSum')) document.getElementById('expSum').textContent = f(exp);
+    if (document.getElementById('incSum')) document.getElementById('incSum').textContent = f(inc);
+    if (document.getElementById('balSum')) document.getElementById('balSum').textContent = f(bal);
+  },
+  renderBreakdown(){
+    const list = Store.list('money');
+    const m = this.thisMonth();
+    const sums = {};
+    this.CATS.forEach(c => sums[c] = 0);
+    list.forEach(e => {
+      if (e.type !== 'inc' && e.date && e.date.startsWith(m)){
+        sums[e.cat] = (sums[e.cat] || 0) + (e.amount || 0);
+      }
+    });
+    const el = document.getElementById('moneyBreak');
+    if (!el) return;
+    el.innerHTML = this.CATS.map(c =>
+      '<div style="flex:1;text-align:center">'
+      + '<div class="num" style="font-size:18px;font-weight:500">¥' + (sums[c] || 0).toFixed(0) + '</div>'
+      + '<div class="hint" style="margin:2px 0 0">' + c + '</div>'
+      + '</div>'
+    ).join('');
+  },
+  add(){
+    const type = document.getElementById('moneyType').value;
+    const amt = parseFloat(document.getElementById('moneyAmount').value);
+    if (!(amt > 0)){ UI.toast('金额得是正数'); return; }
+    const cat = type === 'inc' ? '收入' : document.getElementById('moneyCat').value;
+    const note = document.getElementById('moneyNote').value.trim();
+    Store.upsert('money', { type, amount: Math.round(amt * 100) / 100, cat, note, date: Util.today() });
+    document.getElementById('moneyAmount').value = '';
+    document.getElementById('moneyNote').value = '';
+    this.renderSums(); this.renderBreakdown(); this.renderList();
+  },
+  renderList(){
+    const list = Store.list('money', (a, b) => (b._u || 0) - (a._u || 0));
+    const el = document.getElementById('moneyList');
+    if (!el) return;
+    if (!list.length){ el.innerHTML = '<div class="empty">还没有记录</div>'; return; }
+    el.innerHTML = list.slice(0, 30).map(e => {
+      const sign = e.type === 'inc' ? '+' : '-';
+      const color = e.type === 'inc' ? 'var(--accent)' : 'var(--text)';
+      return '<div class="item">'
+        + '<div class="grow">'
+        + '<div>' + Util.esc(e.cat) + (e.note ? ' · ' + Util.esc(e.note) : '') + '</div>'
+        + '<div class="hint" style="margin:2px 0 0">' + e.date + '</div>'
+        + '</div>'
+        + '<div class="mono" style="color:' + color + ';font-weight:500">' + sign + e.amount.toFixed(2) + '</div>'
+        + '<button class="del" onclick="Money.del(\'' + e.id + '\')">✕</button>'
+        + '</div>';
+    }).join('');
+  },
+  del(id){ Store.softDelete('money', id); this.render(); },
+
+  /** 右上角「记一笔」浮动按钮：跳到记账页并聚焦金额，方便快速录入 */
+  quickAdd(){
+    App.go('money');
+    setTimeout(() => {
+      const el = document.getElementById('moneyAmount');
+      if (el) el.focus();
+    }, 140);
+  }
+};
+/* ==== 功能：记账 END ==== */
+
+
+/* ==== 功能：首页 START ====
+   默认落地页：打开就能一眼看到今天的重点，不用挨个点进各模块。
+   数据全部来自其它模块（今日计划 / 月排期 / 记账），这里只做聚合展示。 */
+const Home = {
+  render(){
+    const sub = document.getElementById('homeDate');
+    if (sub) sub.textContent = this.dateLabel();
+    this.renderTasks();
+    this.renderNext();
+    this.renderExpense();
+  },
+
+  dateLabel(){
+    const d = new Date();
+    const wk = '日一二三四五六'[d.getDay()];
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 · 周' + wk;
+  },
+
+  /* 今天要做：未勾的固定行程 + 未完成的临时待办 */
+  renderTasks(){
+    const el = document.getElementById('homeTasks');
+    if (!el) return;
+    const fixedTpl   = Store.list('plan_template');
+    const fixedDone  = Store.getDaily('plan_fixed_done', []);
+    const fixedPend  = fixedTpl.filter(x => !fixedDone.includes(x.id));
+    const todos      = Store.listDaily('plan_todo').filter(x => !x.done);
+    const items = [];
+    fixedPend.forEach(x => items.push({ text: x.text, kind: '固定行程' }));
+    todos.forEach(x => items.push({ text: x.text, kind: '待办' }));
+    if (!items.length){ el.innerHTML = '<div class="empty">今天没待办，真舒服 😌</div>'; return; }
+    el.innerHTML = items.slice(0, 6).map(it =>
+      '<div class="item" style="border-bottom:1px dashed rgba(128,128,128,.22)">'
+      + '<div class="box" style="background:transparent;color:var(--accent)">•</div>'
+      + '<div class="grow"><div>' + Util.esc(it.text) + '</div>'
+      + '<div class="hint" style="margin:2px 0 0">' + Util.esc(it.kind) + '</div></div></div>'
+    ).join('')
+    + (items.length > 6
+        ? '<div class="hint" style="text-align:center;margin-top:8px">还有 ' + (items.length - 6) + ' 项，去「今日计划」看全部</div>'
+        : '');
+  },
+
+  /* 下一个项目：按截止日升序取第一个（不管是否已过期的都算"下一个"） */
+  renderNext(){
+    const el = document.getElementById('homeNext');
+    if (!el) return;
+    const list = Store.list('projects').slice()
+      .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    if (!list.length){ el.innerHTML = '<div class="empty">还没排项目，去「月排期」加一个</div>'; return; }
+    const next = list[0];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const due = next.due ? new Date(next.due + 'T00:00:00') : null;
+    const days = due ? Math.round((due - today) / 864e5) : null;
+    const dTxt = days === null ? '无截止日' : days < 0 ? '已逾期 ' + (-days) + ' 天'
+               : days === 0 ? '今天截止' : '剩 ' + days + ' 天';
+    const prog = next.progress || 0;
+    const urgent = days !== null && days <= 3;
+    el.innerHTML =
+      '<div style="font-weight:500;font-size:18px">' + Util.esc(next.name) + (urgent ? ' 🔥' : '') + '</div>'
+      + '<div class="hint" style="margin:4px 0 0">截止 ' + Util.esc(next.due || '—') + ' · ' + dTxt + '</div>'
+      + '<div style="margin-top:8px;height:6px;background:var(--line);border-radius:4px;overflow:hidden">'
+      +   '<div style="width:' + prog + '%;height:100%;background:var(--accent)"></div></div>'
+      + '<div class="hint" style="margin:2px 0 0">进度 ' + prog + '%</div>';
+  },
+
+  /* 今天花了：今日支出合计 + 按分类拆分 */
+  renderExpense(){
+    const today = Util.today();
+    const list = Store.list('money').filter(e => e.date === today && e.type !== 'inc');
+    let total = 0;
+    const sums = {};
+    (typeof Money !== 'undefined' ? Money.CATS : ['餐饮', '交通', '住宿', '娱乐', '医疗', '其他'])
+      .forEach(c => sums[c] = 0);
+    list.forEach(e => { total += (e.amount || 0); sums[e.cat] = (sums[e.cat] || 0) + (e.amount || 0); });
+    const te = document.getElementById('homeExp');
+    if (te) te.textContent = total.toFixed(2);
+    const el = document.getElementById('homeBreak');
+    if (!el) return;
+    el.innerHTML = Object.keys(sums).map(c =>
+      '<div style="flex:1;text-align:center">'
+      + '<div class="num" style="font-size:16px;font-weight:500;color:' + (sums[c] ? 'var(--accent)' : 'var(--text-dim)') + '">¥' + (sums[c] || 0).toFixed(0) + '</div>'
+      + '<div class="hint" style="margin:2px 0 0">' + c + '</div>'
+      + '</div>'
+    ).join('');
+    // 本周支出：周一为一周之始
+    const td = new Date();
+    const dow = (td.getDay() + 6) % 7;
+    const wk = [];
+    for (let i = 0; i < 7; i++){ const d = new Date(td); d.setDate(td.getDate() - dow + i); wk.push(Util.dateOf(d)); }
+    const weekExp = Store.list('money').filter(e => wk.includes(e.date) && e.type !== 'inc')
+                         .reduce((s, e) => s + (e.amount || 0), 0);
+    const we = document.getElementById('homeWeekExp');
+    if (we) we.textContent = '¥' + weekExp.toFixed(2);
+  }
+};
+/* ==== 功能：首页 END ==== */
+
+App.init();
+</script>
+</body>
+</html>
