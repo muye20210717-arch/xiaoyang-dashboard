@@ -1,44 +1,49 @@
 /**
- * 双端同步 · EdgeOne Pages 边缘函数 · Blob 版
- * 路由：/edge-functions/api/sync.js  →  https://你的域名/api/sync
+ * 双端同步 · Cloudflare Pages Functions + KV 版
+ * 路由：/functions/api/sync.js  →  https://你的域名/api/sync
  *
- * ── 什么时候用这一版 ──
- *   KV 版要在控制台提申请、等腾讯云人工审核才能开通。这一版不用审核，
- *   首次调用 getStore() 时平台自动建命名空间。代价是工程多了一个 npm 依赖，
- *   所以必须走 Git 部署（平台会自动 npm install），不能用拖文件夹直接上传。
+ * 与旧 EdgeOne 版接口完全一致：前端一个字都不用改，直接对换即可。
  *
- * ── 接口与 KV 版完全一致 ──
- *   前端一个字都不用改。两版可以直接对换。
+ * ── 部署前在控制台做一件事 ──
+ *   Cloudflare Pages 项目 → 设置 → 函数 → KV 命名空间绑定 →
+ *   新增一个绑定，变量名填 `DASH_KV`（改了名字就同步改本文件顶部 KV 常量），
+ *   选一个 KV 命名空间（没有就新建一个）。不绑定的话函数会返回 500 提示。
  *
- * ── 比 KV 版好在哪 ──
- *   1. 不用等审批
- *   2. 强一致读：电脑改完，手机立刻能拉到新的。KV 最长要等 60 秒
- *
- * ── 别误会的一点 ──
- *   Blob 单值上限 25MB，但边缘函数的**请求体**上限是 1MB，先卡住的是这个。
- *   所以能同步的数据量和 KV 版一样，图片类内容照样不参与同步。
+ * ── 一致性说明 ──
+ *   Cloudflare KV 是最终一致（全球同步最长约 60 秒）。同一用户两台设备之间，
+ *   刚在一台改的，另一台最多等一分钟才看得到——这是平台特性，不是 bug。
+ *   前端有「立即同步」按钮可主动拉取。
  */
 
-import { getStore } from '@edgeone/pages-blob';
+const KV = 'DASH_KV';   // 与 Cloudflare Pages 控制台里 KV 绑定的变量名保持一致
 
 const MAX_FAIL = 5;
 const LOCK_MS = 5 * 60 * 1000;
-const MAX_BYTES = 700 * 1024;    // 受限于请求体 1MB，不是受限于 Blob
+const MAX_BYTES = 700 * 1024;    // 受限于请求体 1MB，不是受限于 KV
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' }
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'POST, OPTIONS',
+      'access-control-allow-headers': 'content-type'
+    }
   });
 }
 
-/* 一律强一致读。同步这件事最怕的就是「我明明改了，另一台还是旧的」，
-   为此多花的那几十毫秒完全值得。 */
-function store() {
-  return getStore({ name: 'dashboard', consistency: 'strong' });
+/* 一律用 KV 字符串存取，自己 JSON 编解码 */
+async function kvGet(kv, k) {
+  const v = await kv.get(k);
+  if (v === null) return null;
+  try { return JSON.parse(v); } catch { return null; }
+}
+async function kvSet(kv, k, obj) {
+  await kv.put(k, JSON.stringify(obj));
 }
 
-/* key 里不放明文用户名——控制台能只读浏览对象列表，hash 一下别人就看不出谁是谁 */
+/* key 里不放明文用户名——控制台能只读浏览 KV，hash 一下别人就看不出谁是谁 */
 async function hex(s) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -74,8 +79,9 @@ function mergeAll(server, client) {
 }
 
 export async function onRequestPost(context) {
-  const { request } = context;
-  const s = store();
+  const { request, env } = context;
+  const kv = env[KV];
+  if (!kv) return json({ error: 'KV 未绑定：请在 Pages 控制台绑定变量名 DASH_KV 的 KV 命名空间' }, 500);
 
   let body;
   try { body = await request.json(); }
@@ -89,11 +95,11 @@ export async function onRequestPost(context) {
   if (pass.length < 8) return json({ error: '密码至少 8 位' }, 400);
 
   const uid = await hex('u|' + user);
-  const kAuth = `auth/${uid}`;     // Blob 的 key 支持用 / 分目录，控制台里看着清楚
+  const kAuth = `auth/${uid}`;
   const kData = `data/${uid}`;
   const kRate = `rate/${uid}`;
 
-  const get = k => s.get(k, { type: 'json' });
+  const get = k => kvGet(kv, k);
 
   // ── 限流：连续失败太多次就锁一段时间 ──
   const rate = (await get(kRate)) || { n: 0, until: 0 };
@@ -111,8 +117,8 @@ export async function onRequestPost(context) {
       return json({ error: 'NO_ACCOUNT' }, 404);
     }
     const salt = randSalt();
-    await s.setJSON(kAuth, { salt, hash: await hex(pass + '|' + salt), createdAt: now });
-    await s.setJSON(kData, body.data || {});
+    await kvSet(kv, kAuth, { salt, hash: await hex(pass + '|' + salt), createdAt: now });
+    await kvSet(kv, kData, body.data || {});
     return json({ ok: true, created: true, data: body.data || {} });
   }
 
@@ -120,18 +126,18 @@ export async function onRequestPost(context) {
   const h = await hex(pass + '|' + auth.salt);
   if (h !== auth.hash) {
     const n = (rate.n || 0) + 1;
-    await s.setJSON(kRate, { n, until: n >= MAX_FAIL ? now + LOCK_MS : 0 });
+    await kvSet(kv, kRate, { n, until: n >= MAX_FAIL ? now + LOCK_MS : 0 });
     const left = MAX_FAIL - n;
     return json({ error: left > 0 ? `密码不对，还能试 ${left} 次` : '密码错误次数过多，已锁定 5 分钟' }, 401);
   }
-  if (rate.n) await s.setJSON(kRate, { n: 0, until: 0 });   // 验证通过就清零
+  if (rate.n) await kvSet(kv, kRate, { n: 0, until: 0 });   // 验证通过就清零
 
   // ── 改密码：只换验证信息，数据一动不动 ──
   if (action === 'chpass') {
     const np = String(body.newPass || '');
     if (np.length < 8) return json({ error: '新密码至少 8 位' }, 400);
     const salt = randSalt();
-    await s.setJSON(kAuth, {
+    await kvSet(kv, kAuth, {
       salt, hash: await hex(np + '|' + salt), createdAt: auth.createdAt, changedAt: now
     });
     return json({ ok: true, changed: true });
@@ -149,7 +155,7 @@ export async function onRequestPost(context) {
       return json({ error: '数据太大了（超过 700KB）。图片类内容不要参与同步' }, 413);
     }
     const merged = mergeAll((await get(kData)) || {}, body.data || {});
-    await s.setJSON(kData, merged);
+    await kvSet(kv, kData, merged);
     return json({ ok: true, data: merged });
   }
 
@@ -160,6 +166,10 @@ export async function onRequestPost(context) {
 export function onRequestOptions() {
   return new Response(null, {
     status: 204,
-    headers: { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' }
+    headers: {
+      'access-control-allow-methods': 'POST, OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      'access-control-allow-origin': '*'
+    }
   });
 }
